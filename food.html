@@ -78,6 +78,24 @@
         .bar-transition {
             transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
         }
+        .hidden { display: none !important; }
+        button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #27669a; outline-offset: 3px; }
+        #intro-modal > div, #admin-modal > div { max-height: 90vh; max-height: 90dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        @media (max-width: 639px) {
+            body { padding: 12px; }
+            header > div, #main-content-area > div > .comic-border { padding: 16px; }
+            header .shrink-0 { flex-wrap: wrap; justify-content: center; }
+            nav .comic-border { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+            nav button { justify-content: center; min-height: 46px; padding: 8px; }
+            #main-content-area .flex.justify-between { flex-wrap: wrap; gap: 10px; }
+            #main-content-area button.comic-button { min-height: 44px; }
+            input[type=range] { min-height: 32px; }
+            #guess-slider + div { flex-wrap: wrap; white-space: normal; gap: 4px; }
+            #main-content-area .border-dashed > h2 { text-align: left; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between py-6 px-4 md:px-8">
@@ -177,7 +195,7 @@
                 </div>
 
                 <div class="flex justify-end pt-3 border-t-3 border-dashed border-gray-200">
-                    <button onclick="switchStage(2)" class="comic-button bg-brandOrange hover:bg-brandDarkOrange text-white font-black text-base px-8 py-3 rounded-2xl flex items-center space-x-2">
+                    <button onclick="advanceStage(2)" class="comic-button bg-brandOrange hover:bg-brandDarkOrange text-white font-black text-base px-8 py-3 rounded-2xl flex items-center space-x-2">
                         <span>解鎖下一關：拆 75 元</span>
                         <i class="fa-solid fa-arrow-right"></i>
                     </button>
@@ -238,7 +256,7 @@
 
                 <div class="flex justify-between pt-3 border-t-3 border-dashed border-gray-200">
                     <button onclick="switchStage(1)" class="comic-button bg-gray-200 text-cardBorder font-black px-6 py-2.5 rounded-2xl text-base">上一關</button>
-                    <button onclick="switchStage(3)" class="comic-button bg-brandOrange hover:bg-brandDarkOrange text-white font-black text-base px-8 py-2.5 rounded-2xl flex items-center space-x-2">
+                    <button onclick="advanceStage(3)" class="comic-button bg-brandOrange hover:bg-brandDarkOrange text-white font-black text-base px-8 py-2.5 rounded-2xl flex items-center space-x-2">
                         <span>解鎖第三關：規則圖鑑</span>
                         <i class="fa-solid fa-arrow-right"></i>
                     </button>
@@ -283,10 +301,11 @@
                     <div class="text-7xl animate-bounce-101" id="boss-avatar-emoji">👾</div>
                     <h3 class="text-2xl font-black text-red-600" id="boss-title-text">剩食怪出現了！每年倒掉大量食材！</h3>
                     <p class="text-base font-bold text-gray-700">點擊下方按鈕攻擊剩食怪，了解台灣校園驚人的廚餘真相！</p>
-                    <button onclick="attackBoss()" class="comic-button bg-red-500 hover:bg-red-600 text-white font-black text-xl px-10 py-4 rounded-2xl shadow-lg">
+                    <button id="attack-boss-btn" onclick="attackBoss()" class="comic-button bg-red-500 hover:bg-red-600 text-white font-black text-xl px-10 py-4 rounded-2xl shadow-lg">
                         💥 攻擊剩食怪！ (連點 3 下)
                     </button>
-                    <div class="w-full bg-gray-200 h-6 rounded-full border-3 border-cardBorder overflow-hidden mt-4 max-w-md mx-auto">
+                    <p id="boss-progress" class="font-black text-sm" aria-live="polite">攻擊進度 0 / 3</p>
+                    <div class="w-full bg-gray-200 h-6 rounded-full border-3 border-cardBorder overflow-hidden mt-4 max-w-md mx-auto" role="progressbar" aria-label="剩食怪生命值" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="boss-progressbar">
                         <div id="boss-hp-bar" class="h-full bg-red-500 bar-transition" style="width: 100%;"></div>
                     </div>
                 </div>
@@ -374,6 +393,12 @@
                         <i class="fa-solid fa-rotate-right text-xl"></i>
                         <span>重新挑戰一次！</span>
                     </button>
+                </div>
+                <div id="passport-return" class="bg-yellow-50 comic-border p-5 text-center space-y-3 hidden" role="status" tabindex="-1">
+                    <div class="text-4xl" aria-hidden="true">🏆</div>
+                    <h3 class="text-xl font-black text-cardBorder">餐盤黑盒子任務完成！</h3>
+                    <p class="font-bold text-gray-700">回到集章護照記錄展區進度，並留下你的體驗回饋。</p>
+                    <a id="return-passport-link" class="comic-button inline-block bg-brandOrange text-white font-black px-6 py-3 rounded-2xl">回到護照領章 →</a>
                 </div>
             </div>
         </div>
@@ -622,8 +647,46 @@
         };
 
         let attackCount = 0;
+        const unlockedStages = new Set([1]);
+
+        function advanceStage(stage) {
+            unlockedStages.add(stage);
+            refreshStageNavigation();
+            switchStage(stage);
+        }
+
+        function refreshStageNavigation() {
+            for (let stage = 1; stage <= 4; stage++) {
+                const button = document.getElementById(`nav-btn-${stage}`);
+                if (!button) continue;
+                const unlocked = unlockedStages.has(stage);
+                button.disabled = !unlocked;
+                button.setAttribute('aria-label', `第 ${stage} 關${unlocked ? '' : '，尚未解鎖'}`);
+            }
+        }
+
+        function passportReturnUrl() {
+            const fallback = new URL('https://61272022h.github.io/guided-tour/');
+            try {
+                const ref = new URL(document.referrer);
+                if (ref.origin === location.origin && ['/guided-tour/', '/guided-tour/index.html'].includes(ref.pathname)) {
+                    fallback.href = ref.origin + ref.pathname;
+                }
+            } catch (_) {}
+            fallback.searchParams.set('station', '2');
+            fallback.searchParams.set('event', 'done');
+            return fallback.href;
+        }
+
+        function updateBossProgress() {
+            const progress = document.getElementById('boss-progress');
+            const bar = document.getElementById('boss-progressbar');
+            if (progress) progress.textContent = `攻擊進度 ${Math.min(attackCount, 3)} / 3`;
+            if (bar) bar.setAttribute('aria-valuenow', String(gameState.bossHp));
+        }
 
         function initGame() {
+            refreshStageNavigation();
             switchStage(1);
             renderBudgetSliders();
             renderFlipCards();
@@ -641,6 +704,8 @@
         }
 
         function switchStage(stageNum) {
+            if (stageNum === 4 && gameState.collectedRulesCount < gameState.rules.length) return;
+            if (stageNum !== 4 && !unlockedStages.has(stageNum)) return;
             for (let i = 1; i <= 4; i++) {
                 const container = document.getElementById(`stage-${i}-container`);
                 const btn = document.getElementById(`nav-btn-${i}`);
@@ -654,6 +719,8 @@
             if (activeContainer) activeContainer.classList.remove('hidden');
             if (activeBtn) {
                 activeBtn.className = "comic-button flex items-center space-x-2 px-4 py-2.5 rounded-2xl font-black text-sm transition bg-brandOrange text-white";
+                for (let i = 1; i <= 4; i++) document.getElementById(`nav-btn-${i}`)?.removeAttribute('aria-current');
+                activeBtn.setAttribute('aria-current', 'step');
             }
 
             const avatar = document.getElementById('stage-avatar');
@@ -745,7 +812,7 @@
             const grid = document.getElementById('flip-cards-grid');
             if (!grid) return;
             grid.innerHTML = gameState.rules.map((rule) => `
-                <div class="perspective-1000 h-48 cursor-pointer" onclick="flipRuleCard(${rule.id})">
+                <div class="perspective-1000 h-48 cursor-pointer" role="button" tabindex="0" aria-label="${rule.unlocked ? '已翻開' : '翻開'}規則 ${rule.id}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();flipRuleCard(${rule.id})}" onclick="flipRuleCard(${rule.id})">
                     <div id="rule-card-${rule.id}" class="relative w-full h-full duration-500 transform-style-3d ${rule.unlocked ? 'rotate-y-180' : ''}">
                         <!-- 正面 -->
                         <div class="absolute inset-0 bg-brandYellow comic-border flex flex-col items-center justify-center p-4 text-center backface-hidden">
@@ -770,11 +837,14 @@
                 rule.unlocked = true;
                 gameState.collectedRulesCount++;
                 renderFlipCards();
+                document.querySelector(`#rule-card-${id}`)?.parentElement.focus({preventScroll:true});
                 
                 const badge = document.getElementById('rules-collected-badge');
                 if (badge) badge.textContent = `已收集 ${gameState.collectedRulesCount} / 7`;
 
                 if (gameState.collectedRulesCount >= 7) {
+                    unlockedStages.add(4);
+                    refreshStageNavigation();
                     const to4Btn = document.getElementById('to-stage-4-btn');
                     if (to4Btn) {
                         to4Btn.disabled = false;
@@ -793,14 +863,22 @@
         }
 
         function attackBoss() {
+            if (attackCount >= 3) return;
             attackCount++;
             gameState.bossHp = Math.max(0, 100 - attackCount * 34);
             const hpBar = document.getElementById('boss-hp-bar');
             if (hpBar) hpBar.style.width = `${gameState.bossHp}%`;
+            updateBossProgress();
 
             if (gameState.bossHp <= 0) {
                 document.getElementById('boss-title-text').textContent = "🎉 剩食怪被你打倒了！";
                 document.getElementById('boss-avatar-emoji').textContent = "🏆✨";
+                document.getElementById('attack-boss-btn').disabled = true;
+                document.getElementById('return-passport-link').href = passportReturnUrl();
+                const result = document.getElementById('passport-return');
+                result.classList.remove('hidden');
+                result.scrollIntoView({behavior: 'smooth', block: 'center'});
+                result.focus({preventScroll: true});
             }
 
             const scoreGuess = document.getElementById('score-guess');
@@ -854,6 +932,19 @@
             gameState.bossHp = 100;
             gameState.rules.forEach(r => r.unlocked = false);
             attackCount = 0;
+            unlockedStages.clear();
+            unlockedStages.add(1);
+            document.getElementById('passport-return').classList.add('hidden');
+            document.getElementById('attack-boss-btn').disabled = false;
+            document.getElementById('boss-hp-bar').style.width = '100%';
+            document.getElementById('boss-title-text').textContent = '剩食怪出現了！每年倒掉大量食材！';
+            document.getElementById('boss-avatar-emoji').textContent = '👾';
+            updateBossProgress();
+            document.getElementById('rules-collected-badge').textContent = `已收集 0 / ${gameState.rules.length}`;
+            const bossButton = document.getElementById('to-stage-4-btn');
+            bossButton.disabled = true;
+            bossButton.className = 'comic-button bg-gray-300 text-gray-500 font-black text-base px-8 py-2.5 rounded-2xl cursor-not-allowed';
+            bossButton.innerHTML = '<span>解鎖最終 Boss 戰 🔒</span>';
             initGame();
             switchStage(1);
         }
